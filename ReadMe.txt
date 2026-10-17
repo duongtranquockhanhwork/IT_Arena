@@ -5,11 +5,18 @@
 
 Team members
 ------------
-  1. <Full name> - <Student ID>
-  2. <Full name> - <Student ID>
-  3. <Full name> - <Student ID>
+  No.  Full name                Student ID   GitHub
+  ---  -----------------------  ----------   ------------------------------
+  1    Nguyễn Thanh Tùng        523H0192     https://github.com/weamon17
+  2    Dương Trần Quốc Khánh    523H0040     https://github.com/<username>
+  3    Nguyễn Nam Phong         523H0168     https://github.com/<username>
 
 Lecturer: Mai Van Manh
+
+Source code
+-----------
+  Repository:    https://github.com/weamon17/codearena
+  Contributors:  https://github.com/weamon17/codearena/graphs/contributors
 
 -------------------------------------------------------------------------------
  1. REQUIREMENTS
