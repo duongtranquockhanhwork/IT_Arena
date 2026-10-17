@@ -11,8 +11,6 @@ Team members
   2    Dương Trần Quốc Khánh    523H0040     https://github.com/<username>
   3    Nguyễn Nam Phong         523H0168     https://github.com/<username>
 
-Lecturer: Mai Van Manh
-
 Source code
 -----------
   Repository:    https://github.com/weamon17/codearena
