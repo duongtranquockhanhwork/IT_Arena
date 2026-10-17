@@ -1,0 +1,201 @@
+# CodeArena - local deployment with Docker Compose (Level 1 + Level 2)
+# Run everything with:  docker compose up -d
+# Then open:            http://localhost:8080
+
+name: codearena
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://codearena:codearena@postgres:5432/codearena
+  REDIS_URL: redis://redis:6379
+  AMQP_URL: amqp://codearena:codearena@rabbitmq:5672
+  JWT_SECRET: ${JWT_SECRET:-codearena-dev-secret-change-me}
+
+services:
+  # ---------- Edge: reverse proxy + load balancer ----------
+  gateway:
+    build: ./gateway
+    image: codearena/gateway:1.0
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      frontend:
+        condition: service_started
+      api:
+        condition: service_healthy
+    networks: [frontend]
+    restart: unless-stopped
+
+  # ---------- Front-end: static SPA served by Nginx ----------
+  frontend:
+    build: ./frontend
+    image: codearena/frontend:1.0
+    networks: [frontend]
+    restart: unless-stopped
+
+  # ---------- Back-end: stateless REST + WebSocket API (scaled x3) ----------
+  api:
+    build: ./api
+    image: codearena/api:1.0
+    environment:
+      <<: *backend-env
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+    deploy:
+      replicas: 3
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks: [frontend, backend]
+    restart: unless-stopped
+
+  # ---------- Judge workers: consume jobs from RabbitMQ, run code in sandboxes ----------
+  worker:
+    build: ./worker
+    image: codearena/worker:1.0
+    environment:
+      <<: *backend-env
+      RUNNER_IMAGE_PYTHON: codearena/runner-python:1.0
+      RUNNER_IMAGE_CPP: codearena/runner-cpp:1.0
+      RUNNER_IMAGE_JAVASCRIPT: codearena/runner-javascript:1.0
+    volumes:
+      # Lets the worker ask the Docker Engine to start sibling sandbox containers.
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      replicas: 2
+    stop_grace_period: 30s
+    depends_on:
+      api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      runner-python:
+        condition: service_completed_successfully
+      runner-cpp:
+        condition: service_completed_successfully
+      runner-javascript:
+        condition: service_completed_successfully
+    networks: [backend]
+    restart: unless-stopped
+
+  # ---------- Mailer: consumes the "emails" queue (welcome mail, password-reset OTP) ----------
+  mailer:
+    build: ./mailer
+    image: codearena/mailer:1.0
+    environment:
+      AMQP_URL: amqp://codearena:codearena@rabbitmq:5672
+      SMTP_HOST: ${SMTP_HOST:-mailpit}
+      SMTP_PORT: ${SMTP_PORT:-1025}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      MAIL_FROM: ${MAIL_FROM:-CodeArena <no-reply@codearena.local>}
+      APP_URL: http://localhost:${WEB_PORT:-8080}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    networks: [backend]
+    restart: unless-stopped
+
+  # ---------- Mailpit: local SMTP server + web inbox, so e-mails work offline ----------
+  mailpit:
+    image: axllent/mailpit:v1.31.3
+    ports:
+      - "${MAIL_UI_PORT:-8025}:8025"   # web inbox: http://localhost:8025
+    networks: [backend]
+    restart: unless-stopped
+
+  # ---------- Sandbox runner images ----------
+  # These services only exist so that "docker compose up" builds the runner images.
+  # They exit immediately; the worker later starts one throw-away container per submission.
+  runner-python:
+    build:
+      context: ./runners
+      dockerfile: python.Dockerfile
+    image: codearena/runner-python:1.0
+    command: ["true"]
+    network_mode: none
+    restart: "no"
+
+  runner-cpp:
+    build:
+      context: ./runners
+      dockerfile: cpp.Dockerfile
+    image: codearena/runner-cpp:1.0
+    command: ["true"]
+    network_mode: none
+    restart: "no"
+
+  runner-javascript:
+    build:
+      context: ./runners
+      dockerfile: javascript.Dockerfile
+    image: codearena/runner-javascript:1.0
+    command: ["true"]
+    network_mode: none
+    restart: "no"
+
+  # ---------- Autoscaler (Swarm only) ----------
+  # Not started by "docker compose up"; built with "docker compose --profile swarm build"
+  # and deployed by docker-stack.yml.
+  autoscaler:
+    build: ./autoscaler
+    image: codearena/autoscaler:1.0
+    profiles: ["swarm"]
+
+  # ---------- Data & messaging ----------
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: codearena
+      POSTGRES_PASSWORD: codearena
+      POSTGRES_DB: codearena
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codearena -d codearena"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: codearena
+      RABBITMQ_DEFAULT_PASS: codearena
+    ports:
+      - "${RABBITMQ_UI_PORT:-15672}:15672"   # management UI (for the demo)
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+      start_period: 20s
+    networks: [backend]
+    restart: unless-stopped
+
+networks:
+  frontend:
+  backend:
+
+volumes:
+  pgdata:

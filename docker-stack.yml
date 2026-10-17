@@ -1,0 +1,166 @@
+# CodeArena - production-like deployment on Docker Swarm (Level 3)
+#
+#   docker compose --profile swarm build          # build all images (incl. runners + autoscaler)
+#   docker swarm init                             # once, turns this machine into a Swarm manager
+#   docker stack deploy -c docker-stack.yml codearena
+#
+# Web app:          http://localhost:8080
+# Mail inbox:       http://localhost:8025
+# Swarm visualizer: http://localhost:8081
+# RabbitMQ UI:      http://localhost:15672  (codearena / codearena)
+version: "3.9"
+
+x-backend-env: &backend-env
+  DATABASE_URL: postgres://codearena:codearena@postgres:5432/codearena
+  REDIS_URL: redis://redis:6379
+  AMQP_URL: amqp://codearena:codearena@rabbitmq:5672
+  JWT_SECRET: ${JWT_SECRET:-codearena-dev-secret-change-me}
+
+services:
+  gateway:
+    image: codearena/gateway:1.0
+    ports:
+      - "8080:80"            # published on the routing mesh of every node
+    networks: [frontend]
+    deploy:
+      replicas: 2
+      update_config: { parallelism: 1, delay: 5s, order: start-first }
+      restart_policy: { condition: any }
+
+  frontend:
+    image: codearena/frontend:1.0
+    networks: [frontend]
+    deploy:
+      replicas: 2
+      update_config: { parallelism: 1, delay: 5s, order: start-first }
+      restart_policy: { condition: any }
+
+  api:
+    image: codearena/api:1.0
+    environment:
+      <<: *backend-env
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Admin@123}
+    networks: [frontend, backend]
+    deploy:
+      replicas: 3
+      # Rolling update: one replica at a time, new task must be healthy before the old one stops.
+      update_config: { parallelism: 1, delay: 5s, order: start-first, failure_action: rollback }
+      rollback_config: { parallelism: 1, order: start-first }
+      restart_policy: { condition: any, delay: 3s }
+      resources:
+        limits: { cpus: "0.50", memory: 256M }
+
+  worker:
+    image: codearena/worker:1.0
+    environment:
+      <<: *backend-env
+      RUNNER_IMAGE_PYTHON: codearena/runner-python:1.0
+      RUNNER_IMAGE_CPP: codearena/runner-cpp:1.0
+      RUNNER_IMAGE_JAVASCRIPT: codearena/runner-javascript:1.0
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [backend]
+    stop_grace_period: 30s   # finish the current job before exiting on scale-down
+    deploy:
+      replicas: 2            # starting point - the autoscaler adjusts it at runtime
+      update_config: { parallelism: 1, delay: 5s }
+      restart_policy: { condition: any, delay: 3s }
+
+  mailer:
+    image: codearena/mailer:1.0
+    environment:
+      AMQP_URL: amqp://codearena:codearena@rabbitmq:5672
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      APP_URL: http://localhost:8080
+    networks: [backend]
+    deploy:
+      replicas: 1
+      restart_policy: { condition: any, delay: 3s }
+
+  mailpit:
+    image: axllent/mailpit:v1.31.3
+    ports:
+      - "8025:8025"
+    networks: [backend]
+    deploy:
+      replicas: 1
+      restart_policy: { condition: any }
+
+  autoscaler:
+    image: codearena/autoscaler:1.0
+    environment:
+      AMQP_URL: amqp://codearena:codearena@rabbitmq:5672
+      REDIS_URL: redis://redis:6379
+      WORKER_SERVICE: codearena_worker   # <stack name>_<service name>
+      MIN_WORKERS: "1"
+      MAX_WORKERS: "8"
+      JOBS_PER_WORKER: "5"
+      SCALE_DOWN_DELAY_MS: "20000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    networks: [backend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]   # only managers can update services
+      restart_policy: { condition: any, delay: 5s }
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: codearena
+      POSTGRES_PASSWORD: codearena
+      POSTGRES_DB: codearena
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [backend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]   # keep the stateful service next to its volume
+      restart_policy: { condition: any }
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+    deploy:
+      replicas: 1
+      restart_policy: { condition: any }
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: codearena
+      RABBITMQ_DEFAULT_PASS: codearena
+    ports:
+      - "15672:15672"
+    networks: [backend]
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      restart_policy: { condition: any }
+
+  # Live picture of nodes / services / tasks - great for the demo video.
+  visualizer:
+    image: dockersamples/visualizer:stable
+    ports:
+      - "8081:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+
+networks:
+  frontend:
+    driver: overlay
+  backend:
+    driver: overlay
+
+volumes:
+  pgdata:

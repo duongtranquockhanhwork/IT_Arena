@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CodeArena</title>
+  <meta name="description" content="CodeArena: write code, hand it in, get it marked in an isolated Docker sandbox.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="wordmark" href="#/" aria-label="CodeArena home">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="25" fill="none" stroke="#b83a28" stroke-width="4" stroke-dasharray="140 12" transform="rotate(-20 32 32)"/><path d="M19 33 l9 9 l18 -20" fill="none" stroke="#b83a28" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span class="wordmark-text">Code<em>Arena</em></span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <a href="#/" data-nav="problems">Problems</a>
+        <a href="#/submissions" data-nav="submissions">Submissions</a>
+        <a href="#/leaderboard" data-nav="leaderboard">Leaderboard</a>
+        <a href="#/system" data-nav="system">System</a>
+      </nav>
+      <div class="masthead-right">
+        <button class="search-btn" id="search-btn" type="button">Jump to a problem... <kbd>Ctrl K</kbd></button>
+        <span id="user-box"></span>
+      </div>
+    </div>
+    <div class="strip-wrap">
+      <div class="strip" aria-live="polite">
+        <span>Answered by <span class="val" id="served-by">-</span></span>
+        <span>Live updates via <span class="val" id="ws-status"><span class="off">offline</span></span></span>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="container"></main>
+  <div id="toast" class="toast" role="status"></div>
+
+  <!-- Served by the API itself (through the gateway), so no CDN is needed for realtime. -->
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>
