@@ -5,17 +5,12 @@
         A self-hostable programming judge that marks every submission
                     inside its own sealed Docker container
 
-    Web Programming with Node.js (502070)  |  Mid-term Essay: Docker
-
-===============================================================================
-
 TEAM
 ----
   No.  Full name                Student ID   GitHub
   ---  -----------------------  ----------   ------------------------------
-  1    Nguyễn Thanh Tùng        523H0192     https://github.com/weamon17
-  2    Dương Trần Quốc Khánh    523H0040     https://github.com/duongtranquockhanhwork
-  3    Nguyễn Nam Phong         523H0168     https://github.com/namphong10
+  Dương Trần Quốc Khánh    523H0040     https://github.com/duongtranquockhanhwork
+
 
   Repository    https://github.com/weamon17/codearena
   Contributors  https://github.com/weamon17/codearena/graphs/contributors
